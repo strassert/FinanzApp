@@ -6,6 +6,7 @@ check                     check key, application and redirect URL
 token create|list|revoke  manage API tokens
 pair [--name NAME]        create an app token and print the pairing link + QR code
 sync                      fetch all connections (used by the systemd timer)
+paylife test|sync         PayLife card via its portal: test shows what would be imported
 fx                        update ECB rates
 quotes                    update security prices and depot values
 backup [--dir D]          encrypted backup (age, public key only), keeps 14
@@ -118,8 +119,55 @@ def cmd_sync(cfg: Config, args) -> int:
     results = sync.sync_all(conn, provider, trigger="schedule")
     for r in results:
         print(f"connection {r.connection_id}: {r.status} ({r.new_count} neu) {r.message}")
+    paylife_ok = _paylife(cfg, conn)
     _categorize(cfg, conn)
-    return 0 if all(r.status in ("ok", "skipped", "expired") for r in results) else 2
+    return 0 if paylife_ok and all(r.status in ("ok", "skipped", "expired") for r in results) else 2
+
+
+def _paylife(cfg: Config, conn) -> bool:
+    from . import paylife_sync
+    settings = paylife_sync.Settings.from_config(cfg.paylife)
+    if not settings.enabled:
+        return True
+    r = paylife_sync.run(conn, settings)
+    print(f"PayLife: {r.status} ({r.new_count} neu, {r.cards} Karten) {r.message}")
+    return r.status in ("ok", "waiting")
+
+
+def cmd_paylife(cfg: Config, args) -> int:
+    """sync: fetch now. test: log in and show what would be imported, change nothing."""
+    from datetime import timedelta
+    from pathlib import Path
+
+    from . import paylife_sync
+    from .bank.paylife import PayLifeApi, login, raw_transport
+    from .core import importer
+    settings = paylife_sync.Settings.from_config(cfg.paylife)
+    if args.action == "sync":
+        settings.enabled = True
+        return 0 if _paylife(cfg, _conn(cfg)) else 2
+    print("Anmeldung bei PayLife … (falls nötig: in der PayLife-App freigeben)")
+    token = login(settings.username, settings.password(), Path(settings.profile_dir),
+                  timeout_s=settings.approval_timeout,
+                  on_waiting=lambda: print("Warte auf Freigabe in der PayLife-App …"))
+    api = PayLifeApi(token, raw_transport())
+    today = date.today()
+    for card in api.cards():
+        balance = "-" if card.balance is None else f"{card.balance} {card.currency}"
+        print(f"\nKarte: {card.name} {card.card_number or ''}  Saldo laut Portal: {balance}")
+        data = api.export_csv(card.movements_account_id, today - timedelta(days=settings.days), today)
+        rows = importer.read_rows(data)
+        if len(rows) < 2:
+            print("  (keine Umsätze im Zeitraum)")
+            continue
+        mapping, _ = importer.guess_mapping(rows)
+        print("  Spalten:", " | ".join(rows[mapping.header_row]))
+        mapping.invert = settings.invert
+        parsed = importer.parse_rows(rows, mapping, card.currency)
+        for t in parsed.txs[:5]:
+            print(f"  {t.booking_date}  {t.amount_minor / 100:>10.2f} {t.currency}  {t.counterparty or ''} {t.description}")
+        print(f"  … {len(parsed.txs)} Umsätze erkannt. Käufe müssen NEGATIV sein, sonst invert = true setzen.")
+    return 0
 
 
 def _http_get(url: str) -> bytes:
@@ -279,6 +327,8 @@ def main(argv=None) -> int:
     sub.add_parser("fx")
     sub.add_parser("quotes")
     sub.add_parser("categorize")
+    p = sub.add_parser("paylife")
+    p.add_argument("action", choices=["test", "sync"])
     p = sub.add_parser("backup")
     p.add_argument("--dir", help="Zielverzeichnis (Standard: backup_dir aus der Konfiguration)")
     p.add_argument("--keep", type=int, default=14)
@@ -287,5 +337,5 @@ def main(argv=None) -> int:
     cfg = load(args.config)
     handler = {"serve": cmd_serve, "demo": cmd_demo, "check": cmd_check, "token": cmd_token,
                "pair": cmd_pair, "sync": cmd_sync, "fx": cmd_fx, "quotes": cmd_quotes, "backup": cmd_backup,
-               "categorize": cmd_categorize}[args.command]
+               "categorize": cmd_categorize, "paylife": cmd_paylife}[args.command]
     return handler(cfg, args)

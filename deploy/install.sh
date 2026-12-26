@@ -43,7 +43,7 @@ say "Programm"
 rm -rf "$OPT/app.new"
 mkdir -p "$OPT/app.new"
 cp -a "$REPO/server/finanzen" "$OPT/app.new/"
-cp "$REPO/server/requirements.txt" "$OPT/app.new/"
+cp "$REPO/server/requirements.txt" "$REPO/server/requirements-paylife.txt" "$OPT/app.new/"
 find "$OPT/app.new" -name '__pycache__' -prune -exec rm -rf {} +
 rm -rf "$OPT/app.old"
 [[ -d "$OPT/app" ]] && mv "$OPT/app" "$OPT/app.old"
@@ -67,6 +67,7 @@ cat > /usr/local/bin/finanzen <<EOF
 #!/bin/sh
 # CLI wrapper: sudo -u $APP_USER finanzen <command>
 export FINANZEN_CONFIG=\${FINANZEN_CONFIG:-$ETC/config.toml}
+export PLAYWRIGHT_BROWSERS_PATH=\${PLAYWRIGHT_BROWSERS_PATH:-$OPT/browsers}
 exec $OPT/venv/bin/python -m finanzen "\$@"
 EOF
 chmod 755 /usr/local/bin/finanzen

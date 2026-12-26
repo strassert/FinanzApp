@@ -257,3 +257,29 @@ def test_summary(client):
     data = client.get("/api/summary").get_json()
     assert {"balance", "lines", "available", "net_worth", "salary"} <= set(data)
     assert data["available"] == data["balance"] + sum(l["amount"] for l in data["lines"])
+
+
+def test_paylife_endpoints(cfg, conn, linked, provider, clock):
+    calls = []
+    cfg.paylife = {"enabled": True}
+    app = create_app(cfg, conn=conn, provider=provider, now=clock)
+    lock = app.config["PAYLIFE_LOCK"]
+    app.config["PAYLIFE_RUNNER"] = lambda: calls.append("run")      # stays "running": lock not released
+    c = app.test_client()
+    c.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {create_token(conn, 't')}"
+    assert c.get("/api/status").get_json()["paylife"]["state"] == "never"
+    r = c.post("/api/paylife/sync")
+    assert r.status_code == 202 and r.get_json()["paylife"] == "started" and calls == ["run"]
+    assert c.post("/api/paylife/sync").get_json()["paylife"] == "running"   # no second login in parallel
+    lock.release()
+    from finanzen import paylife_sync
+    paylife_sync.set_status(conn, "waiting", "Bitte in der PayLife-App freigeben.")
+    assert c.get("/api/status").get_json()["paylife"]["state"] == "waiting"
+    sync = c.post("/api/sync", headers={"X-Forwarded-For": "192.0.2.1"}).get_json()
+    assert sync["paylife"] == "started"                                # "Jetzt aktualisieren" also fetches PayLife
+
+
+def test_paylife_not_configured(client):
+    assert client.post("/api/paylife/sync").status_code == 404
+    assert client.get("/api/status").get_json()["paylife"] is None
+    assert client.post("/api/sync").get_json()["paylife"] is None

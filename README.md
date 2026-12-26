@@ -158,6 +158,29 @@ Prüfen, ohne Live-Daten anzufassen (auf dem Rechner mit dem privaten Schlüssel
 pc$ scripts/verify-backup.sh /pfad/zur/omv-freigabe/finanzen finanzen-backup-key.txt
 ```
 
+### 7. PayLife-Kreditkarte (über das Kundenportal)
+
+PayLife ist nicht bei Enable Banking. Der Server meldet sich deshalb wie du im
+Kundenportal an (unsichtbarer Chromium, eigenes Browser-Profil, damit PayLife
+das Gerät wiedererkennt) und lädt den CSV-Export der letzten 35 Tage über die
+Schnittstelle des Portals. Das läuft mit jedem Abruf (06:30, 18:30) und auf
+Knopfdruck unter *Konten → PayLife → Abrufen*.
+
+```bash
+ct# cd /root/FinanzApp && sudo deploy/install-paylife.sh   # Playwright + Chromium, fragt das Passwort verdeckt ab
+ct# nano /etc/finanzen/config.toml                         # [paylife] username = "…"
+ct# sudo -u finanzen finanzen paylife test                 # zeigt Karten und erste Umsätze, ändert nichts
+ct# nano /etc/finanzen/config.toml                         # [paylife] enabled = true (invert = true, falls Käufe positiv waren)
+ct# systemctl restart finanzen
+```
+
+Verlangt PayLife eine Freigabe in der PayLife-App, zeigt die App „PayLife:
+bitte jetzt in der PayLife-App freigeben“; der Server wartet bis zu 3 Minuten.
+Kam keine Freigabe, steht der Hinweis da, bis du unter *Konten* neu abrufst.
+Das Passwort liegt nur in `/etc/finanzen/paylife.secret` (600, Nutzer
+`finanzen`), nie im Repo, in der Datenbank oder in Logs. Gibt es schon ein
+per Hand angelegtes PayLife-Konto, übernimmt der Abruf dieses samt Historie.
+
 ### Betrieb
 
 | Was | Wo |
@@ -165,6 +188,7 @@ pc$ scripts/verify-backup.sh /pfad/zur/omv-freigabe/finanzen finanzen-backup-key
 | Abrufe 06:30 und 18:30 | `systemctl list-timers finanzen-sync.timer`, Log: `journalctl -u finanzen-sync` |
 | Dienst | `systemctl status finanzen`, `journalctl -u finanzen` |
 | Manuell abrufen | `sudo -u finanzen finanzen sync` |
+| PayLife prüfen / abrufen | `sudo -u finanzen finanzen paylife test` / `… paylife sync` |
 | KI-Einordnung neuer Händler (läuft mit jedem Abruf) | `sudo -u finanzen finanzen categorize`; Schlüssel prüfen: `finanzen check` |
 | Kurse und Depotwert (läuft mit jedem Abruf) | `sudo -u finanzen finanzen quotes`; Symbole unter `[quotes]` in `/etc/finanzen/config.toml` |
 | Demo (erfundene Daten) | `https://finanzen.<tailnet>.ts.net:8443/` |

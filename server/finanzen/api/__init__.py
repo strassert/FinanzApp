@@ -13,7 +13,7 @@ from typing import Callable, Optional
 
 from flask import Flask, Response, g, jsonify, request, send_from_directory
 
-from .. import __version__, sync
+from .. import __version__, paylife_sync, sync
 from ..auth import check_token
 from ..bank import BankError, BankProvider, PsuHeaders
 from ..config import Config
@@ -161,6 +161,9 @@ def create_app(cfg: Config, conn: Optional[sqlite3.Connection] = None,
                                    "IN ('learned','ai') AND merchant_key IS NOT NULL").fetchone()[0],
             "unassigned_wallet": conn.execute(
                 "SELECT COUNT(*) FROM wallet_events WHERE status='unassigned'").fetchone()[0],
+            # null: not set up; {"state": "never"}: set up, not run yet
+            "paylife": ((paylife_sync.get_status(conn) or {"state": "never", "message": ""})
+                        if paylife_settings.enabled else None),
         })
 
     # --- figures --------------------------------------------------------------------
@@ -457,7 +460,46 @@ def create_app(cfg: Config, conn: Optional[sqlite3.Connection] = None,
             request.headers.get("User-Agent", ""))
         results = sync.sync_all(conn, require_provider(), trigger="user", psu=psu, now=now)
         return jsonify({"results": [{"connection_id": r.connection_id, "status": r.status,
-                                     "new": r.new_count, "message": r.message} for r in results]})
+                                     "new": r.new_count, "message": r.message} for r in results],
+                        "paylife": start_paylife()})
+
+    # --- PayLife portal fetch (runs in the background: login may wait for app approval) -------
+
+    paylife_settings = paylife_sync.Settings.from_config(cfg.paylife)
+    paylife_lock = threading.Lock()
+
+    def run_paylife_in_background() -> None:
+        def work():
+            own = core_db.connect(cfg.db_path)      # own connection: this can take minutes
+            try:
+                paylife_sync.run(own, paylife_settings)
+            finally:
+                own.close()
+                paylife_lock.release()
+        threading.Thread(target=work, name="paylife", daemon=True).start()
+
+    app.config.setdefault("PAYLIFE_RUNNER", run_paylife_in_background)
+
+    def start_paylife() -> Optional[str]:
+        if not paylife_settings.enabled:
+            return None
+        if not paylife_lock.acquire(blocking=False):
+            return "running"
+        try:
+            app.config["PAYLIFE_RUNNER"]()
+        except Exception:
+            paylife_lock.release()
+            raise
+        return "started"
+
+    app.config["PAYLIFE_LOCK"] = paylife_lock
+
+    @app.post("/api/paylife/sync")
+    def paylife_now():
+        state = start_paylife()
+        if state is None:
+            raise ApiError(404, "PayLife-Abruf ist nicht eingerichtet.")
+        return jsonify({"paylife": state, "status": paylife_sync.get_status(conn)}), 202
 
     # --- file import (F1) ---------------------------------------------------------------
 

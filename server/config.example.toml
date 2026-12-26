@@ -26,3 +26,17 @@ backup_recipient_file = "/etc/finanzen/backup-recipient.txt"
 # Holdings come from the broker export (Konten -> Datei importieren).
 [quotes]
 # IE00BK5BQT80 = "VWCE.DE"
+
+# PayLife credit card through its customer portal (not available at Enable Banking).
+# Set up once with: sudo deploy/install-paylife.sh
+# The password lives only in its own file (mode 600, owner finanzen):
+#   /etc/finanzen/paylife.secret
+# Check first with: sudo -u finanzen finanzen paylife test
+[paylife]
+enabled = false
+username = "<PayLife user name>"
+# password_file = "/etc/finanzen/paylife.secret"
+# days = 35                 # how far back each fetch reads (overlaps are skipped)
+# approval_timeout = 180    # seconds to wait for approval in the PayLife app
+# invert = false            # true if purchases appear as positive amounts (see `paylife test`)
+# balance_sign = -1         # the portal shows the used amount as positive

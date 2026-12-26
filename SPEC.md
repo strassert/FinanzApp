@@ -23,8 +23,11 @@
   OMV-Freigabe (NFS/SMB) auf eigenen physischen Platten; privater
   age-Schlüssel nur offline/Passwort-Manager; Cloud-Kopie optional später.
 - Offene Punkte (erst mit echten Daten klärbar):
-  - PayLife: nicht bei Enable Banking (Stand 28.09.2026) → Datei-Import;
-    Exportformat noch offen.
+  - PayLife: nicht bei Enable Banking (Stand 28.09.2026) → Abruf über das
+    Kundenportal (Login im unsichtbaren Browser, CSV-Export der
+    Portal-Schnittstelle, seit 12/2026). Mit echtem Login zu prüfen: Pfade,
+    Header und CSV-Spalten (aus dem Portal-Code gelesen), Vorzeichen von
+    Umsätzen und Saldo, wie oft PayLife eine Freigabe in der App verlangt.
   - Exportformat PayLife-Portal und flatex-Depot (CSV/Excel/PDF?).
   - Was liefert PayPal (Händler pro Zahlung, Finanzierungszeilen)?
   - Laufzeit der Zustimmung und Historientiefe je Bank (flatex, PayPal,

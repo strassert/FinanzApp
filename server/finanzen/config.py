@@ -29,6 +29,7 @@ class Config:
     quotes: dict[str, str] = field(default_factory=dict)                 # ISIN -> quote symbol (EUR)
     anthropic_key_path: str = "/etc/finanzen/anthropic.key"            # KI stage B; missing file = off
     ai_model: str = "claude-haiku-4-5"
+    paylife: dict = field(default_factory=dict)                         # [paylife] portal fetch, see paylife_sync
 
     @property
     def redirect_url(self) -> str:

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, type Account } from "../lib/api";
+  import { api, type Account, type PayLifeStatus } from "../lib/api";
   import { day, dayLongFmt, eur, eurCents } from "../lib/format";
   import { slotVar } from "../lib/colors";
   import { ACCOUNT_KIND } from "../lib/labels";
@@ -8,7 +8,24 @@
   import Import from "../components/Import.svelte";
   import AmazonImport from "../components/AmazonImport.svelte";
 
-  let { onerror, demo = false, onchange }: { onerror: (e: unknown) => void; demo?: boolean; onchange?: () => void } = $props();
+  let { onerror, demo = false, onchange, paylife }: {
+    onerror: (e: unknown) => void; demo?: boolean; onchange?: () => void;
+    paylife?: PayLifeStatus | null;      // null/undefined: PayLife fetch not set up on the server
+  } = $props();
+
+  async function paylifeNow() {
+    try {
+      await api.post("/api/paylife/sync", {});
+      onchange?.();
+    } catch (e) {
+      onerror(e);
+    }
+  }
+
+  const PAYLIFE_STATE: Record<string, string> = {
+    running: "Abruf läuft …", waiting: "Wartet auf Freigabe in der PayLife-App",
+    waiting_timeout: "Freigabe kam nicht rechtzeitig", ok: "Abgerufen", error: "Fehler",
+  };
 
   interface Connection { id: number; institution: string; status: string; valid_until: string | null;
     last_sync_at: string | null; last_error: string | null; paused_until: string | null }
@@ -131,10 +148,27 @@
   <button disabled={demo} onclick={openBankList}>Bank verbinden</button>
 </div>
 
-{#if connections.length}
+{#if connections.length || paylife}
   <section class="card">
     <h2>Bankverbindungen</h2>
     <ul class="rows">
+      {#if paylife}
+        <li>
+          <div class="grow">
+            <div>PayLife <span class="small muted">(über das Kundenportal)</span></div>
+            <div class="small muted">
+              {#if paylife.state === "never"}noch nicht abgerufen
+              {:else}
+                <span class:warn={paylife.state !== "ok" && paylife.state !== "running"}>{PAYLIFE_STATE[paylife.state] ?? paylife.state}</span>
+                {#if paylife.state === "error"} – {paylife.message}{/if}
+                {#if paylife.last_success} · zuletzt erfolgreich {day(paylife.last_success.slice(0, 10))} {paylife.last_success.slice(11, 16)}{/if}
+              {/if}
+            </div>
+          </div>
+          <button class="small-btn" disabled={demo || paylife.state === "running" || paylife.state === "waiting"}
+                  onclick={paylifeNow}>Abrufen</button>
+        </li>
+      {/if}
       {#each connections as c (c.id)}
         {@const left = daysLeft(c.valid_until)}
         <li>
@@ -166,7 +200,7 @@
           <span class="dot" style:background={slotVar(a.color_slot)}></span>
           <span class="grow">
             <span>{a.name}</span>
-            <span class="small muted">{ACCOUNT_KIND[a.kind] ?? a.kind}{a.iban ? ` · ${a.iban}` : ""}{a.source !== "api" ? " · ohne Bankanbindung" : ""}</span>
+            <span class="small muted">{ACCOUNT_KIND[a.kind] ?? a.kind}{a.iban ? ` · ${a.iban}` : ""}{a.source === "paylife" ? " · über PayLife-Portal" : a.source !== "api" ? " · ohne Bankanbindung" : ""}</span>
           </span>
           <span class="num right" class:neg={(a.balance ?? 0) < 0}>
             {a.balance !== null ? eurCents(a.balance, a.currency) : "–"}

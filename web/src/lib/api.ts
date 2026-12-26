@@ -93,6 +93,11 @@ export interface Status {
   version: string; demo: boolean; today: string; last_sync_at: string | null;
   warnings: { connection_id: number; institution: string; kind: string; days_left?: number; paused_until?: string }[];
   suggestions: number; unassigned_wallet: number; review: number;
+  paylife?: PayLifeStatus | null;        // null: PayLife fetch not set up on the server
+}
+export interface PayLifeStatus {
+  state: "never" | "running" | "waiting" | "waiting_timeout" | "ok" | "error";
+  message: string; at: string; last_success?: string; new?: number; cards?: number;
 }
 export interface ReviewItem {
   key: string; name: string; source: "learned" | "ai"; hint: string | null; count: number; total: number;

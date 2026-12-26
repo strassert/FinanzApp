@@ -1,0 +1,2 @@
+# Optional: PayLife portal fetch (headless Chromium). Installed by deploy/install-paylife.sh.
+playwright>=1.49,<2

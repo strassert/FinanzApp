@@ -47,6 +47,14 @@
 
   loadStatus();
 
+  // while PayLife logs in (and may wait for approval in its app), refresh the status
+  $effect(() => {
+    const state = status?.paylife?.state;
+    if (state !== "running" && state !== "waiting") return;
+    const timer = setInterval(loadStatus, 4000);
+    return () => clearInterval(timer);
+  });
+
   const tabs = [
     { path: "", label: "Übersicht", icon: "M3 13h4v8H3zM10 3h4v18h-4zM17 9h4v12h-4z" },
     { path: "umsaetze", label: "Umsätze", icon: "M4 6h16M4 12h16M4 18h10" },
@@ -81,6 +89,13 @@
         {:else}{w.institution}: Abruf fehlgeschlagen.{/if}
       </button>
     {/each}
+    {#if status.paylife && ["waiting", "waiting_timeout", "error"].includes(status.paylife.state)}
+      <button class="banner warn" onclick={() => go("konten")}>
+        {#if status.paylife.state === "waiting"}PayLife: bitte jetzt in der PayLife-App freigeben.
+        {:else if status.paylife.state === "waiting_timeout"}PayLife wartet auf deine Freigabe – unter „Konten“ neu abrufen.
+        {:else}PayLife: {status.paylife.message}{/if}
+      </button>
+    {/if}
     {#if status.review && route.path !== "pruefen"}
       <button class="banner" onclick={() => go("pruefen")}>
         {status.review} {status.review === 1 ? "KI-Vorschlag" : "KI-Vorschläge"} prüfen
@@ -101,7 +116,7 @@
     {:else if route.path === "erkunden"}
       <Explore onerror={handle} />
     {:else if route.path === "konten"}
-      <Accounts onerror={handle} demo={status?.demo ?? false} onchange={loadStatus} />
+      <Accounts onerror={handle} demo={status?.demo ?? false} onchange={loadStatus} paylife={status?.paylife} />
     {:else if route.path === "applepay"}
       <ApplePay onerror={handle} demo={status?.demo ?? false} />
     {:else if route.path === "pruefen"}

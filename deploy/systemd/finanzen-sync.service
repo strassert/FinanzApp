@@ -7,6 +7,8 @@ Type=oneshot
 User=finanzen
 Group=finanzen
 Environment=FINANZEN_CONFIG=/etc/finanzen/config.toml
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/finanzen/browsers
+Environment=HOME=/var/lib/finanzen
 ExecStart=/opt/finanzen/venv/bin/python -m finanzen sync
 WorkingDirectory=/opt/finanzen/app
 NoNewPrivileges=yes
